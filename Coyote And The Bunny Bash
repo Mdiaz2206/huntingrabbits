@@ -1,0 +1,249 @@
+#include <iostream>   // for cout, cin
+#include <cstdlib>    // for rand(), srand()
+#include <ctime>      // for time() random seed
+#include <conio.h>    // for _kbhit() and _getch() keyboard input
+#include <windows.h>  // for cursor positioning and Sleep()
+#include <cmath>      // for sqrt() and pow()
+#include <algorithm>  // for min() and max()
+
+using namespace std;
+
+// Game screen size
+const int WIDTH = 40;
+const int HEIGHT = 15;
+
+// Player starting position
+int playerX = 2, playerY = 2;
+
+// Rabbit position (random later)
+int rabbitX, rabbitY;
+
+// Map grid
+char map[HEIGHT][WIDTH];
+
+// Score
+int rabbitsCaught = 0;
+
+
+// Moves console cursor to position (x,y)
+void gotoXY(int x, int y) {
+    COORD coord;              // Windows coordinate struct
+    coord.X = (SHORT)x;       // set x
+    coord.Y = (SHORT)y;       // set y
+    SetConsoleCursorPosition(GetStdHandle(STD_OUTPUT_HANDLE), coord);
+}
+
+
+// Generates random trees and borders
+void generateTerrain() {
+    for (int y = 0; y < HEIGHT; y++) {
+        for (int x = 0; x < WIDTH; x++) {
+
+            // Create border walls
+            if (x == 0 || y == 0 || x == WIDTH - 1 || y == HEIGHT - 1) {
+                map[y][x] = '#';
+            }
+
+            // Random trees
+            else if (rand() % 12 == 0) {
+                map[y][x] = '#';
+            }
+
+            // Empty ground
+            else {
+                map[y][x] = '.';
+            }
+        }
+    }
+
+    // Make sure player spawn isn't blocked
+    map[playerY][playerX] = '.';
+}
+
+
+// Spawn rabbit at random empty location
+void spawnRabbit() {
+    do {
+        rabbitX = rand() % (WIDTH - 2) + 1;
+        rabbitY = rand() % (HEIGHT - 2) + 1;
+
+        // repeat if inside tree
+    } while (map[rabbitY][rabbitX] == '#');
+}
+
+
+// Check if rabbit can see player (no trees blocking)
+bool hasLineOfSight() {
+
+    // Same column
+    if (playerX == rabbitX) {
+
+        int s = (min)(playerY, rabbitY);
+        int e = (max)(playerY, rabbitY);
+
+        // check for tree blocking
+        for (int i = s + 1; i < e; i++)
+            if (map[i][playerX] == '#') return false;
+
+        return true;
+    }
+
+    // Same row
+    if (playerY == rabbitY) {
+
+        int s = (min)(playerX, rabbitX);
+        int e = (max)(playerX, rabbitX);
+
+        for (int i = s + 1; i < e; i++)
+            if (map[playerY][i] == '#') return false;
+
+        return true;
+    }
+
+    return false;
+}
+
+
+// Rabbit AI movement
+void moveRabbit() {
+
+    // distance between player and rabbit
+    double dist = sqrt(pow(playerX - rabbitX, 2) + pow(playerY - rabbitY, 2));
+
+    // If player close OR visible
+    if (dist < 7.0 || hasLineOfSight()) {
+
+        int nextX = rabbitX;
+        int nextY = rabbitY;
+
+        // move AWAY from player
+        if (playerX < rabbitX) nextX++;
+        else if (playerX > rabbitX) nextX--;
+
+        if (playerY < rabbitY) nextY++;
+        else if (playerY > rabbitY) nextY--;
+
+        // move only if not blocked
+        if (map[nextY][nextX] != '#' &&
+            nextY >= 0 && nextY < HEIGHT &&
+            nextX >= 0 && nextX < WIDTH) {
+
+            rabbitX = nextX;
+            rabbitY = nextY;
+        }
+    }
+}
+
+
+// Draw game screen
+void draw() {
+
+    // move cursor to top-left
+    gotoXY(0, 0);
+
+    // string buffer (reduces flicker)
+    string screen = "";
+
+    for (int y = 0; y < HEIGHT; y++) {
+        for (int x = 0; x < WIDTH; x++) {
+
+            // player (yellow background)
+            if (x == playerX && y == playerY)
+                screen += "\033[43mC\033[0m";
+
+            // rabbit (white background)
+            else if (x == rabbitX && y == rabbitY)
+                screen += "\033[47m\033[30mr\033[0m";
+
+            // trees (green)
+            else if (map[y][x] == '#')
+                screen += "\033[42m#\033[0m";
+
+            // empty space
+            else
+                screen += " ";
+        }
+
+        screen += "\n";
+    }
+
+    // print screen
+    cout << screen;
+
+    // UI text
+    cout << "Rabbits Caught: " << rabbitsCaught << "               \n";
+    cout << "Sneak up using trees! (WASD | Q to quit)\n";
+}
+
+
+// Main game loop
+int main() {
+
+    // random seed
+    srand((unsigned)time(0));
+
+    // hide cursor
+    HANDLE console = GetStdHandle(STD_OUTPUT_HANDLE);
+    CONSOLE_CURSOR_INFO cursorInfo;
+    GetConsoleCursorInfo(console, &cursorInfo);
+    cursorInfo.bVisible = FALSE;
+    SetConsoleCursorInfo(console, &cursorInfo);
+
+    // create map
+    generateTerrain();
+
+    // spawn first rabbit
+    spawnRabbit();
+
+    int frames = 0;
+
+    // GAME LOOP
+    while (true) {
+
+        draw();
+
+        // keyboard input
+        if (_kbhit()) {
+
+            char key = (char)tolower(_getch());
+
+            int nX = playerX;
+            int nY = playerY;
+
+            // movement keys
+            if (key == 'w') nY--;
+            if (key == 's') nY++;
+            if (key == 'a') nX--;
+            if (key == 'd') nX++;
+
+            // quit game
+            if (key == 'q') break;
+
+            // move player if not blocked
+            if (nY >= 0 && nY < HEIGHT &&
+                nX >= 0 && nX < WIDTH &&
+                map[nY][nX] != '#') {
+
+                playerX = nX;
+                playerY = nY;
+            }
+        }
+
+        // move rabbit every 2 frames
+        if (frames % 2 == 0)
+            moveRabbit();
+
+        // catch rabbit
+        if (playerX == rabbitX && playerY == rabbitY) {
+            rabbitsCaught++;
+            spawnRabbit();
+        }
+
+        frames++;
+
+        // game speed
+        Sleep(50);
+    }
+
+    return 0;
+}
